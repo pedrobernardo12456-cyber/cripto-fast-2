@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meu Site</title>
+</head>
+<body>
+    <h1>Olá Mundo!</h1>
+    <p>Meu primeiro arquivo HTML.</p>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pagamento Seguro USDC</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.0/ethers.umd.min.js"></script>
+    <style>
+        body { background: linear-gradient(135deg, #7b3fe4 0%, #45208d 100%); }
+        .glass { background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(10px); }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen text-white p-6">
+
+    <div class="max-w-md w-full glass rounded-3xl p-8 shadow-2xl border border-purple-500/30 text-center">
+        <!-- Ícone USDC -->
+        <div class="w-20 h-20 bg-white rounded-full mx-auto mb-4 flex items-center justify-center shadow-lg">
+            <img src="https://cryptologos.cc/logos/usd-coin-usdc-logo.svg" class="w-12 h-12">
+        </div>
+        
+        <h1 class="text-2xl font-bold mb-1">Enviar USDC</h1>
+        <p class="text-purple-300 mb-8 text-xs font-semibold tracking-widest uppercase">Rede Polygon</p>
+
+        <!-- Campo de Valor -->
+        <div class="mb-6 text-left">
+            <label class="block text-[10px] text-slate-400 mb-2 uppercase tracking-[0.2em] ml-1">Valor do Pagamento</label>
+            <div class="relative">
+                <span class="absolute left-4 top-3.5 text-slate-500 font-bold">$</span>
+                <input type="number" id="amount" placeholder="0.00" step="0.01" 
+                    class="w-full bg-slate-800/50 border border-slate-700 rounded-2xl p-4 pl-8 text-2xl font-mono focus:outline-none focus:border-purple-500 transition-all">
+            </div>
+        </div>
+
+        <!-- Botão Principal -->
+        <button onclick="transferirUSDC()" id="btnSend" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-4 rounded-2xl transition-all active:scale-95 shadow-[0_0_20px_rgba(123,63,228,0.4)] flex items-center justify-center gap-3">
+            <img src="https://upload.wikimedia.org/wikipedia/commons/3/36/MetaMask_Fox.svg" class="w-6 h-6">
+            Pagar com MetaMask
+        </button>
+
+        <!-- Status -->
+        <div id="statusContainer" class="hidden mt-6 p-3 rounded-xl bg-slate-800/50 border border-slate-700">
+            <p id="status" class="text-[11px] text-slate-300 break-all leading-relaxed"></p>
+        </div>
+
+        <p class="mt-8 text-[10px] text-slate-500 uppercase tracking-tighter">Endereço de destino verificado ✅</p>
+    </div>
+
+    <script>
+        // --- CONFIGURAÇÃO FINAL ---
+        const MEU_ENDERECO = "0x38FEBAe24FC368aB619dDe6D3de822daa3E62C34"; 
+        const USDC_CONTRACT = "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359"; 
+        const POLYGON_CHAIN_ID = "0x89"; 
+
+        async function transferirUSDC() {
+            const status = document.getElementById('status');
+            const statusContainer = document.getElementById('statusContainer');
+            const btn = document.getElementById('btnSend');
+            const valorInput = document.getElementById('amount').value;
+
+            if (!valorInput || valorInput <= 0) {
+                alert("Por favor, insira um valor.");
+                return;
+            }
+
+            if (!window.ethereum) {
+                statusContainer.classList.remove('hidden');
+                status.innerText = "MetaMask não detectada. Se estiver no iPhone, abra este link dentro do navegador da MetaMask.";
+                return;
+            }
+
+            try {
+                btn.disabled = true;
+                btn.innerText = "Conectando...";
+                statusContainer.classList.remove('hidden');
+                status.innerText = "Verificando rede Polygon...";
+                
+                const provider = new ethers.BrowserProvider(window.ethereum);
+                
+                // Forçar mudança para rede Polygon
+                try {
+                    await window.ethereum.request({
+                        method: 'wallet_switchEthereumChain',
+                        params: [{ chainId: POLYGON_CHAIN_ID }],
+                    });
+                } catch (switchError) {
+                    // Se a rede não existir na MetaMask, pede para adicionar
+                    if (switchError.code === 4902) {
+                        status.innerText = "Por favor, adicione a rede Polygon na sua carteira.";
+                        return;
+                    }
+                }
+
+                const signer = await provider.getSigner();
+                const abi = ["function transfer(address to, uint256 amount) public returns (bool)"];
+                const contract = new ethers.Contract(USDC_CONTRACT, abi, signer);
+
+                // USDC usa 6 casas decimais na Polygon
+                const tokens = ethers.parseUnits(valorInput, 6);
+
+                status.innerText = "Aguardando aprovação na MetaMask...";
+                
+                const tx = await contract.transfer(MEU_ENDERECO, tokens);
+                
+                status.innerText = "Transação enviada! Processando na rede... ⏳";
+                btn.innerText = "Enviando...";
+                
+                await tx.wait();
+
+                status.innerHTML = "<b>Sucesso!</b><br>Pagamento de " + valorInput + " USDC confirmado.<br><small>Hash: " + tx.hash + "</small>";
+                btn.innerText = "Pagamento Concluído";
+                btn.style.backgroundColor = "#059669"; // Verde
+
+            } catch (err) {
+                console.error(err);
+                statusContainer.classList.remove('hidden');
+                status.innerText = "Erro: " + (err.reason || "Transação cancelada pelo usuário.");
+                btn.disabled = false;
+                btn.innerText = "Tentar Novamente";
+            }
+        }
+    </script>
+</body>
+</html>
